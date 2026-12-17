@@ -1,0 +1,9 @@
+{
+  "name": "voice-gateway-vendor",
+  "private": true,
+  "description": "画面側で使う VAD(発話区間の検出)。Dockerfile がここから必要なファイルだけを取り出す",
+  "dependencies": {
+    "@ricky0123/vad-web": "0.0.31",
+    "onnxruntime-web": "1.31.1"
+  }
+}

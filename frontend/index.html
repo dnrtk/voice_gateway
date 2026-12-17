@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Concierge</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-state="start">
+  <header>
+    <span id="brand"></span>
+    <span id="booth"></span>
+  </header>
+
+  <main>
+    <section class="stage">
+      <canvas id="avatar" role="img" aria-label="ご案内AI"></canvas>
+      <p id="status" aria-live="polite"></p>
+    </section>
+    <section class="dialog">
+      <p id="question"></p>
+      <p id="answer" aria-live="polite"></p>
+      <div class="buttons">
+        <button type="button" id="start" class="primary">タッチして開始 / Touch to start</button>
+        <button type="button" id="stop" hidden></button>
+        <button type="button" id="reset" hidden></button>
+      </div>
+    </section>
+  </main>
+
+  <pre id="debug" hidden></pre>
+
+  <script src="vendor/ort.wasm.min.js"></script>
+  <script src="vendor/bundle.min.js"></script>
+  <script src="config.js"></script>
+  <script src="text.js"></script>
+  <script src="lxr.js"></script>
+  <script src="speaker.js"></script>
+  <script src="avatar.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

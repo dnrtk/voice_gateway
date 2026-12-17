@@ -1,0 +1,28 @@
+[project]
+name = "voice-gateway"
+version = "0.1.0"
+description = "展示会コンシェルジュの音声の受け口(STT / TTS のルーティング)"
+requires-python = "==3.12.*"
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.28",
+    "pydantic>=2.10",
+    "python-multipart>=0.0.20",
+    "pyyaml>=6.0",
+    "uvicorn>=0.34",
+]
+
+[dependency-groups]
+dev = ["mypy>=1.14", "pytest>=8.3", "ruff>=0.9", "types-pyyaml>=6.0"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.mypy]
+strict = true
+
+[tool.ruff]
+line-length = 110

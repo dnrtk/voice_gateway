@@ -1,0 +1,12 @@
+# 起動時に合成してキャッシュに入れておく文。よく使う文を書いておくと、待たずに読み上げられる。
+# 画面側(frontend/config.js)の文言と一字一句同じにすること。
+ja:
+  - ようこそ。気になることを、そのまま話しかけてください。
+  - 確認しますので、少々お待ちください。
+  - 詳しくはブーススタッフにお尋ねください。
+  - 申し訳ありません。うまくお答えできませんでした。
+en:
+  - Welcome. Please feel free to ask me anything.
+  - One moment, please. Let me check.
+  - Please ask our booth staff for details.
+  - I'm sorry, I couldn't answer that.

@@ -1,0 +1,27 @@
+# 音声まわりの設定。書き換えたら `docker compose restart gateway` で反映する。
+# 書き間違い(知らないキー、存在しない声の参照など)があると、gateway は理由を表示して起動を止める。
+
+stt:
+  allowed_langs: [ja, en]   # 言語判定の候補
+
+# 話し手ごとの声。engine は aivis(日本語) / kokoro(英語)
+#   aivis  の voice: スタイルID。まお = ノーマル 888753760 / ふつー 888753761 / あまあま 888753762 /
+#                    おちつき 888753763 / からかい 888753764 / せつなめ 888753765
+#                    コハク = ノーマル 1878365376 / あまあま 1878365377 / せつなめ 1878365378 / ねむたい 1878365379
+#                    (どちらのモデルも ACML 1.0 で商用利用可。ACML-NC のモデルは使わないこと)
+#   kokoro の voice: af_heart, af_bella, am_michael, bf_emma, bm_george など(a = 米 / b = 英、f = 女声 / m = 男声)
+personas:
+  concierge:
+    ja: { engine: aivis,  voice: "888753763", speed: 1.0 }
+    en: { engine: kokoro, voice: "af_heart",  speed: 1.0 }
+
+rules:            # 上から順に評価し、最初に当たったルールを使う
+  - when: { lang: ja }
+    use: persona.ja
+  - when: { lang: en }
+    use: persona.en
+  - default: persona.ja
+
+fallback:         # エンジンが応答しないときの代替。声は、同じ persona の中でそのエンジンを使っているものを借りる
+  kokoro: aivis
+  aivis: null
