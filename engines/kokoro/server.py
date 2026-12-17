@@ -4,7 +4,7 @@ POST /synthesize  {"text", "voice", "speed"} を受け取り、wav を返す
 GET  /health      モデルの読み込みが終わっていれば ok
 
 声(voice)の名前は先頭の1文字が a = アメリカ英語、b = イギリス英語。例: af_heart, bm_george
-本文はログに出さない(来場者のプライバシー配慮)。
+本文はログに出さない(利用者のプライバシー配慮)。
 """
 
 import io

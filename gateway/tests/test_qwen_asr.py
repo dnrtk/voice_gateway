@@ -33,14 +33,24 @@ def test_no_speech_returns_empty_text() -> None:
     assert (result.text, result.lang_confidence) == ("", 0.0)
 
 
+def test_endless_repetition_returns_empty_text() -> None:
+    body = response(" Japanese<asr_text>太陽による太陽による", {" Japanese": 1.0}) | {"stop_type": "limit"}
+    assert parse_response(body, ["ja", "en"]).text == ""
+
+
 def test_broken_response_is_an_engine_error() -> None:
     with pytest.raises(EngineError):
         parse_response({"content": "???"}, ["ja", "en"])
 
 
 def test_request_limits_langs_and_uses_hint_only_when_allowed() -> None:
-    request = build_request(b"wav", "<marker>", ["ja", "en"], "en")
+    request = build_request(b"wav", "<marker>", ["ja", "en"], "en", [])
     assert '(" Japanese" | " English")' in request["grammar"]
     assert "<marker>" in request["prompt"]["prompt_string"]
     assert request["logit_bias"] == [[" English", 1.0]]
-    assert "logit_bias" not in build_request(b"wav", "<marker>", ["ja", "en"], "fr")
+    assert "logit_bias" not in build_request(b"wav", "<marker>", ["ja", "en"], "fr", [])
+
+
+def test_terms_are_passed_as_context() -> None:
+    request = build_request(b"wav", "<marker>", ["ja", "en"], None, ["RAG", "社内データ"])
+    assert request["prompt"]["prompt_string"].startswith("<|im_start|>system\nRAG、社内データ<|im_end|>\n")

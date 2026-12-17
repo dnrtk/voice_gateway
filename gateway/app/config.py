@@ -1,11 +1,16 @@
 """config/ の設定ファイルの読み込みと検証。間違いがあれば起動時に止める。"""
 
 from pathlib import Path
+from typing import Annotated
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 PERSONA_PREFIX = "persona."
+
+# 聞き取りやすくしたい用語。認識モデルの制御記号(<|im_end|> など)を差し込まれないよう、< と > は受け付けない
+Term = Annotated[str, Field(min_length=1, max_length=30, pattern=r"^[^<>\r\n]+$")]
+Terms = Annotated[list[Term], Field(max_length=100)]
 
 
 class Strict(BaseModel):
@@ -62,6 +67,11 @@ class Rule(Strict):
 
 class STTConfig(Strict):
     allowed_langs: list[str] = Field(min_length=1)
+    terms: Terms = []
+
+    def merge_terms(self, terms: list[str]) -> list[str]:
+        """設定の用語に、リクエストで渡された用語を足す(重複は除く)。"""
+        return list(dict.fromkeys([*self.terms, *terms]))
 
 
 class RoutingConfig(Strict):
@@ -98,9 +108,3 @@ class RoutingConfig(Strict):
 
 def load_routing(path: Path) -> RoutingConfig:
     return RoutingConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
-
-
-def load_phrases(path: Path) -> dict[str, list[str]]:
-    """言語ごとの、事前に合成しておく文。"""
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return {lang: [str(text) for text in texts or []] for lang, texts in data.items()}

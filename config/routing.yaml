@@ -3,15 +3,19 @@
 
 stt:
   allowed_langs: [ja, en]   # 言語判定の候補
+  # 聞き取りやすくしたい用語のうち、どの呼び出し元でも使うもの。例: [RAG, SharePoint, 社内データ]
+  # 特定のアプリだけで使う用語は、ここではなく /v1/stt の terms で渡す。書き方のコツは README を参照
+  terms: []
 
-# 話し手ごとの声。engine は aivis(日本語) / kokoro(英語)
+# 話し手ごとの声。/v1/tts の persona で選ぶ(省略すると default)。声を増やすときは、ここに名前を足す。
+# engine は aivis(日本語) / kokoro(英語)
 #   aivis  の voice: スタイルID。まお = ノーマル 888753760 / ふつー 888753761 / あまあま 888753762 /
 #                    おちつき 888753763 / からかい 888753764 / せつなめ 888753765
 #                    コハク = ノーマル 1878365376 / あまあま 1878365377 / せつなめ 1878365378 / ねむたい 1878365379
 #                    (どちらのモデルも ACML 1.0 で商用利用可。ACML-NC のモデルは使わないこと)
 #   kokoro の voice: af_heart, af_bella, am_michael, bf_emma, bm_george など(a = 米 / b = 英、f = 女声 / m = 男声)
 personas:
-  concierge:
+  default:
     ja: { engine: aivis,  voice: "888753763", speed: 1.0 }
     en: { engine: kokoro, voice: "af_heart",  speed: 1.0 }
 

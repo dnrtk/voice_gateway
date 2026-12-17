@@ -28,8 +28,10 @@ class TTSAdapter(Protocol):
 class STTAdapter(Protocol):
     name: str
 
-    async def transcribe(self, audio: bytes, allowed_langs: list[str], lang_hint: str | None) -> STTResult:
-        """audio は 16kHz モノラルの wav。失敗したら EngineError。"""
+    async def transcribe(
+        self, audio: bytes, allowed_langs: list[str], lang_hint: str | None, terms: list[str]
+    ) -> STTResult:
+        """audio は 16kHz モノラルの wav。terms は聞き取りやすくしたい用語。失敗したら EngineError。"""
         ...
 
     async def health(self) -> bool: ...

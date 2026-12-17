@@ -55,7 +55,29 @@ code { font-family:"SF Mono", Menlo, Consolas, "Yu Gothic", monospace; font-size
 <tr><td>短い日本語 12種 × 3つの声(はい、こんにちは など)</td><td>35 / 36 で <code>ja</code>。誤りは「エーアイ」1件(英語の "A I" と区別がつかない)</td></tr>
 <tr><td>無音、白色雑音、低い雑音、ビープ音</td><td>4 / 4 で「発話なし」と判定し、空文を返す</td></tr>
 </tbody></table></div>
-<p class="note">短い発話は合成音声での確認です。来場者の生の声や、日本語なまりの英語、会場の騒音下では未確認です。展示機とマイクが決まったら、<code>?debug</code> を付けて開いた画面で実際に話して確認してください。</p>
+<p class="note">短い発話は合成音声での確認です。利用者の生の声や、日本語なまりの英語、騒がしい場所では未確認です。使う PC とマイクが決まったら、サンプルの画面を <code>?debug</code> 付きで開き、実際に話して確認してください。</p>
+</section>
+
+<section>
+<h2>専門用語の聞き取り</h2>
+<p>IT 分野の専門用語を含む質問24件(合成音声、2つの声)で、用語30個のうち正しく書き取れた数を比べました。用語リストを渡すと、0.6B のままで正答がほぼ倍になります。そこで、用語を <code>/v1/stt</code> の <code>terms</code> と <code>config/routing.yaml</code> の <code>stt.terms</code> で渡せるようにしました。</p>
+<div class="scroll"><table>
+<thead><tr><th>構成</th><th>雑音なし</th><th>人声の雑音 SNR 10dB</th><th>同 SNR 5dB</th><th>CER 日本語 / 英語</th><th>短い発話の言語誤り</th><th>応答の中央値</th><th>判断</th></tr></thead>
+<tbody>
+<tr><td>0.6B、用語なし(従来)</td><td class="num">12 / 30</td><td class="num">12 / 30</td><td class="num">10 / 30</td><td class="num">0.098 / 0.022</td><td class="num">1 / 84</td><td class="num">1.2秒</td><td></td></tr>
+<tr><td>0.6B、用語あり</td><td class="num">24 / 30</td><td class="num">22 / 30</td><td class="num">22 / 30</td><td class="num">0.110 / 0.022</td><td class="num">1 / 84</td><td class="num">1.1秒</td><td class="success">採用</td></tr>
+<tr><td>1.7B、用語あり、CPU</td><td class="num">26 / 30</td><td class="num">26 / 30</td><td class="num">25 / 30</td><td class="num">未測定</td><td class="num">未測定</td><td class="num">2.2秒</td><td>不採用: 約2倍遅い</td></tr>
+<tr><td>1.7B、用語あり、GPU</td><td class="num">27 / 30</td><td class="num">25 / 30</td><td class="num">24 / 30</td><td class="num">0.055 / 0.021</td><td class="num">8 / 84</td><td class="num">0.3秒</td><td>不採用: VRAM が約3.5GB 必要。「はい」を英語の "Hi." と取ることがある</td></tr>
+</tbody></table></div>
+<ul>
+<li>用語リストは構成ごとに少し違います(採用版と 1.7B CPU は「社内データ」を含み、1.7B CPU はさらに「デモ展示」と読み仮名を含む)。差が数個のところは優劣の根拠にしないでください。</li>
+<li>採用版は本番の <code>/v1/stt</code> 経由、ほかは認識エンジンを直接呼んだ値です。</li>
+<li>残る誤りは「RAG → ラグ」「デモは → でもは」「PoC → IOC」などです。合成音声の読み方が原因の可能性もあります。</li>
+<li>副作用として、一般の日本語の CER がわずかに上がり、雑音下では別の言葉を用語と取り違える例がありました(「ファインチューニング」→「Copilot Studio」)。</li>
+<li>無音と雑音の4件は、用語を渡しても「発話なし」と判定します。</li>
+<li>雑音が強いと、同じ言葉を上限まで繰り返すことがあります。その場合は本文を捨て、聞き直しになります。</li>
+<li>測定中に1回だけ、認識エンジンが5分間応答しませんでした。同じ音声の再測定では再現せず、原因は不明です。本番では gateway が30秒で打ち切ります。</li>
+</ul>
 </section>
 
 <section>
@@ -67,7 +89,40 @@ code { font-family:"SF Mono", Menlo, Consolas, "Yu Gothic", monospace; font-size
 <tr><td>8スレッドを指定(採用)</td><td class="num">0.34 〜 0.73</td></tr>
 <tr><td>Kokoro</td><td>8スレッド、初回を除く</td><td class="num">0.3 〜 0.5</td></tr>
 </tbody></table></div>
-<p>再生より合成が速いので、2文目以降は再生中に用意できます。スレッド数は <code>.env</code> の <code>CPU_THREADS</code> で、展示機の物理コア数に合わせてください。</p>
+<p>再生より合成が速いので、2文目以降は再生中に用意できます。スレッド数は <code>.env</code> の <code>CPU_THREADS</code> で、使う PC の物理コア数に合わせてください。</p>
+</section>
+
+<section>
+<h2>AivisSpeech の CPU と GPU の比較</h2>
+<p>2026-12-17 に RTX 3050(8GB)で測定しました。値は1文の合成にかかった秒数(中央値)です。「LLM と同時」は、同じ GPU で Ollama(qwen3.5:4b)が文章を生成している間の値です。</p>
+<div class="scroll"><table>
+<thead><tr><th>文字数</th><th>音声の長さ</th><th>CPU 4スレッド</th><th>CPU 8スレッド</th><th>GPU</th><th>GPU(LLM と同時)</th></tr></thead>
+<tbody>
+<tr><td class="num">8</td><td class="num">1.8</td><td class="num">0.96</td><td class="num">0.83</td><td class="num">0.23</td><td class="num">0.71</td></tr>
+<tr><td class="num">17</td><td class="num">2.7</td><td class="num">1.24</td><td class="num">1.18</td><td class="num">0.28</td><td class="num">0.78</td></tr>
+<tr><td class="num">27</td><td class="num">4.5</td><td class="num">1.94</td><td class="num">1.68</td><td class="num">0.35</td><td class="num">0.87</td></tr>
+<tr><td class="num">49</td><td class="num">8.3</td><td class="num">3.40</td><td class="num">2.91</td><td class="num">0.48</td><td class="num">1.24</td></tr>
+<tr><td class="num">83</td><td class="num">14.0</td><td class="num">5.96</td><td class="num">5.14</td><td class="num">0.71</td><td class="num">1.74</td></tr>
+<tr><td class="num">144</td><td class="num">25.0</td><td class="num">12.58</td><td class="num">9.84</td><td class="num">1.28</td><td class="num">2.89</td></tr>
+</tbody></table></div>
+<p>GPU は測定したすべての文字数で CPU より高速でした。増える VRAM は約1GBです。LLM と重なると、合成だけでなく LLM の生成速度も約3割落ちます。差が小さい短い文を CPU に回すため、<code>auto</code> のしきい値の既定を10文字としました。</p>
+</section>
+
+<section>
+<h2>長い録音と長い文章(2026-12-18 測定)</h2>
+<p>録音は Silero VAD で話している区間(最長20秒)に切り分け、1区間ずつ認識します。FLEURS の日英100文を、間をはさんで20分の m4a につないで試しました。</p>
+<div class="scroll"><table>
+<thead><tr><th>項目</th><th>結果</th></tr></thead>
+<tbody>
+<tr><td>音量をそろえない場合</td><td class="error">100文中44文が抜ける(元の録音の音量が小さい文を、無音とみなすため)</td></tr>
+<tr><td>ffmpeg の <code>dynaudnorm=m=100:f=250:g=15</code> でそろえた場合</td><td class="success">抜けは2文(採用)</td></tr>
+<tr><td>CER(採用した設定)</td><td>日本語 0.108、英語 0.028。1文ずつ認識した場合は 0.098、0.022</td></tr>
+<tr><td>言語の誤判定</td><td>118区間中 0</td></tr>
+<tr><td>処理時間(CPU 4スレッド)</td><td>20分の録音に約3分半</td></tr>
+<tr><td>読み上げ(GPU、日本語 2,758文字)</td><td>8分半の音声を約40秒。起動直後の1回目は約90秒</td></tr>
+<tr><td>文字起こし中のリアルタイムの <code>/v1/stt</code></td><td>約1秒 → 1.6〜4.6秒</td></tr>
+</tbody></table></div>
+<p class="note">抜けの数は、正解の文の位置に占める検出区間の割合(4割未満を抜けとみなす)で数えました。朗読をつないだ録音での値です。複数人の会議や、声が重なる録音では未確認です。</p>
 </section>
 
 <section>
@@ -76,7 +131,10 @@ code { font-family:"SF Mono", Menlo, Consolas, "Yu Gothic", monospace; font-size
 <thead><tr><th>項目</th><th>内容</th><th>理由</th></tr></thead>
 <tbody>
 <tr><td>stt-qwen の中身</td><td>自作 FastAPI ではなく llama-server。音声の変換とプロンプトの組み立ては gateway 側</td><td>上の比較のとおり。自作サーバが1つ減る</td></tr>
-<tr><td>gateway の役割</td><td>画面の配信と LXR への中継を追加</td><td>ブラウザから LXR を直接呼ぶと CORS で止められ、API キーも画面側に出るため</td></tr>
+<tr><td>gateway の役割</td><td>用途を限定しない音声サーバとし、公開するのは音声の API だけにした。コンシェルジュの画面と LXR への中継は <code>examples/concierge/</code> に分離</td><td>ほかの用途でも使えるようにするため。当初は gateway が画面の配信と LXR への中継も兼ねていた</td></tr>
+<tr><td>用語の渡し方</td><td><code>/v1/stt</code> に任意の項目 <code>terms</code> を追加。全アプリ共通の用語は <code>stt.terms</code> に書く</td><td>用語は使う側のアプリごとに違うため</td></tr>
+<tr><td>定型文の事前合成</td><td>サーバの起動時ではなく、画面を開いたときに <code>/v1/tts</code> へ送って合成させる</td><td>文言はアプリのもので、サーバの設定と二重に書くと食い違うため</td></tr>
+<tr><td>GPU の利用</td><td>任意で日本語の合成に GPU を使える(<code>TTS_DEVICE</code>)。既定は CPU のみ</td><td>長い文の待ち時間を短くするため。「CPU のみで動く」という前提は保っている</td></tr>
 <tr><td>代替時の声</td><td>同じ persona の中で、代替先エンジンを使っている声を借りる</td><td>設計に声の指定がなかったため。英語を日本語の声で読むので、発音はカタカナ英語寄りになり得る</td></tr>
 <tr><td>代替の通知</td><td>ヘッダ <code>X-TTS-Fallback-From</code> を追加</td><td>受け入れ基準5</td></tr>
 <tr><td>Aivis のログ</td><td>本文の行を除去、ログファイルはメモリ上、Sentry への送信を停止</td><td>標準では読み上げる本文がログに残り、「本文は保存しない」方針に反するため</td></tr>

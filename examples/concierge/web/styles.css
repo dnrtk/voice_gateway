@@ -29,7 +29,7 @@ header {
   padding: 1.5rem 2.5rem;
   font-weight: 600;
 }
-#booth { color: var(--muted); font-weight: 400; }
+#subtitle { color: var(--muted); font-weight: 400; }
 
 main {
   flex: 1;
@@ -56,6 +56,10 @@ main {
   color: var(--muted);
 }
 [data-state="hearing"] #status { color: var(--accent); font-weight: 600; }
+
+#mic-level { width: 12rem; height: 1rem; margin-top: 0.75rem; }
+[data-state="start"] #mic-level { visibility: hidden; }
+#mic-warning { margin: 0.75rem 0 0; font-weight: 600; text-align: center; color: #A3262A; }
 
 .dialog {
   min-height: 0;
@@ -93,7 +97,7 @@ body:not([data-state="start"]) #start { display: none; }
 
 #debug {
   position: fixed;
-  left: 1rem;
+  right: 1rem;
   bottom: 1rem;
   margin: 0;
   padding: 0.75rem;

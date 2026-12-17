@@ -1,5 +1,5 @@
 {
-  "name": "voice-gateway-vendor",
+  "name": "concierge-vendor",
   "private": true,
   "description": "画面側で使う VAD(発話区間の検出)。Dockerfile がここから必要なファイルだけを取り出す",
   "dependencies": {

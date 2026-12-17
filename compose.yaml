@@ -1,5 +1,5 @@
 # 起動: docker compose up
-# 画面: http://localhost:8010/
+# API:  http://localhost:8010/ (説明と試し打ち: /docs)
 # ホストに公開するのは gateway だけ。エンジンは compose の内部ネットワークからしか呼べない。
 name: voice-gateway
 
@@ -15,13 +15,11 @@ services:
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8010}:8000"
     environment:
-      LXR_URL: ${LXR_URL:-}
-      LXR_KEY: ${LXR_KEY:-}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      TTS_DEVICE: ${TTS_DEVICE:-cpu}
+      TTS_GPU_THRESHOLD_CHARS: ${TTS_GPU_THRESHOLD_CHARS:-10}
+      TTS_CACHE_MAX_MB: ${TTS_CACHE_MAX_MB:-500}
     volumes:
       - ./config:/config:ro
-      - ./frontend:/frontend:ro
       - tts-cache:/cache
     depends_on:
       aivis: { condition: service_healthy }
@@ -34,7 +32,7 @@ services:
       start_period: 60s
       start_interval: 2s
 
-  aivis:
+  aivis: &aivis
     <<: *common
     build: ./engines/aivis
     environment:
@@ -52,6 +50,24 @@ services:
       # 初回だけ、音声モデルと BERT(計 約1.3GB)のダウンロードに時間がかかる
       start_period: 900s
       start_interval: 3s
+
+  # .env の TTS_DEVICE が gpu か auto のときだけ起動する(NVIDIA の GPU が必要)。
+  # 途中で止まっても、gateway は CPU 版で合成を続ける。
+  aivis-gpu:
+    <<: *aivis
+    profiles: [gpu, auto]
+    build:
+      context: ./engines/aivis
+      args:
+        BASE_IMAGE: ghcr.io/aivis-project/aivisspeech-engine:nvidia-1.3.1@sha256:552bdd6e19f3e38a0db5cf2249e23795d9b68101195f91f0b4bd2b780c3a44b5
+    environment:
+      VV_USE_GPU: "1"
+    depends_on:
+      aivis: { condition: service_healthy }  # モデルの取得は CPU 版に任せ、同じボリュームを読む
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
 
   kokoro:
     <<: *common

@@ -9,7 +9,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1 PATH="/app/.venv/
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-cache
 
-# モデルと英語の声はビルド時に入れておく(会場がオフラインでも起動できる)
+# モデルと英語の声はビルド時に入れておく(オフラインでも起動できる)
 RUN hf download hexgrad/Kokoro-82M \
       --revision f3ff3571791e39611d31c381e3a41a3af07b4987 \
       --include config.json --include kokoro-v1_0.pth \

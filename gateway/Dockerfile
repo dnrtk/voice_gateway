@@ -1,29 +1,18 @@
-# 画面側の VAD。CDN に頼らず gateway から配る(会場がオフラインでも動く)
-#   @ricky0123/vad-web(ISC) / Silero VAD のモデル(MIT) / onnxruntime-web(MIT)
-FROM node:24-slim AS vendor
-WORKDIR /build
-COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
-RUN mkdir /vendor \
-    && cp node_modules/@ricky0123/vad-web/dist/bundle.min.js \
-          node_modules/@ricky0123/vad-web/dist/vad.worklet.bundle.min.js \
-          node_modules/@ricky0123/vad-web/dist/silero_vad_v5.onnx \
-          node_modules/onnxruntime-web/dist/ort.wasm.min.js \
-          node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs \
-          node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm \
-          /vendor/
-
 FROM python:3.12-slim-bookworm
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
+# 長い録音の切り分けに使う Silero VAD のモデル(MIT)
+ADD --checksum=sha256:2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f --chmod=644 \
+    https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/data/silero_vad.onnx \
+    /models/silero_vad.onnx
+
 WORKDIR /srv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1 PATH="/srv/.venv/bin:$PATH"
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
-COPY --from=vendor /vendor /vendor
 COPY app ./app
 
 EXPOSE 8000

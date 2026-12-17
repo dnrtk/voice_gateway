@@ -1,0 +1,21 @@
+# 起動: 先にリポジトリの一番上で docker compose up し、そのあと、このフォルダで docker compose up
+# 画面: http://localhost:8012/
+name: file-converter
+
+services:
+  web:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FILE_CONVERTER_PORT:-8012}:80"
+    volumes:
+      - ./web:/srv/web:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [voice-gateway]
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  voice-gateway:  # 音声サーバの compose が作るネットワーク
+    name: voice-gateway_default
+    external: true

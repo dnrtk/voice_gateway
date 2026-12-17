@@ -1,5 +1,5 @@
 #!/bin/bash
-# AivisSpeech Engine は読み上げる本文をログに出す。来場者のプライバシー配慮として、
+# AivisSpeech Engine は読み上げる本文をログに出す。利用者のプライバシー配慮として、
 #   - 標準出力からは、本文が入る行(Text: と audio_query のアクセスログ)を取り除く
 #   - ログファイル(Logs/)は compose.yaml でメモリ上(tmpfs)に置き、ディスクに残さない
 #   - --disable_sentry で、外部へのエラー送信を止める

@@ -1,0 +1,25 @@
+# 起動: 先にリポジトリの一番上で docker compose up し、そのあと、このフォルダで docker compose up
+# 画面: http://localhost:8011/
+name: concierge
+
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CONCIERGE_PORT:-8011}:80"
+    environment:
+      LXR_URL: ${LXR_URL:?examples/concierge/.env に LXR_URL を書いてください}
+      LXR_KEY: ${LXR_KEY:?examples/concierge/.env に LXR_KEY を書いてください}
+    volumes:
+      - ./web:/srv/web:ro
+    networks: [voice-gateway]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  voice-gateway:  # 音声サーバの compose が作るネットワーク
+    name: voice-gateway_default
+    external: true

@@ -5,6 +5,9 @@
   「language」までをこちらで与え、次に来る言語名を grammar で候補(ja / en)だけに絞るので、
   他の言語と判定されることはなく、候補のうち確率が高い方に寄る。
   信頼度は、絞る前の確率(n_probs で取れる)を候補どうしで比べた割合。
+
+用語:
+  system の欄に用語を並べておくと、Qwen3-ASR はその言葉を聞き取りやすくなる。
 """
 
 import base64
@@ -30,8 +33,10 @@ class QwenASRAdapter:
         self.client = client
         self.base_url = base_url
 
-    async def transcribe(self, audio: bytes, allowed_langs: list[str], lang_hint: str | None) -> STTResult:
-        request = build_request(audio, await self._media_marker(), allowed_langs, lang_hint)
+    async def transcribe(
+        self, audio: bytes, allowed_langs: list[str], lang_hint: str | None, terms: list[str]
+    ) -> STTResult:
+        request = build_request(audio, await self._media_marker(), allowed_langs, lang_hint, terms)
         response = await post(self.client, f"{self.base_url}/completion", json=request)
         return parse_response(response.json(), allowed_langs)
 
@@ -49,13 +54,13 @@ class QwenASRAdapter:
 
 
 def build_request(
-    audio: bytes, media_marker: str, allowed_langs: list[str], lang_hint: str | None
+    audio: bytes, media_marker: str, allowed_langs: list[str], lang_hint: str | None, terms: list[str]
 ) -> dict[str, Any]:
     names = " | ".join(f'" {LANGUAGE_NAMES[lang]}"' for lang in allowed_langs)
     request: dict[str, Any] = {
         "prompt": {
             "prompt_string": (
-                "<|im_start|>system\n<|im_end|>\n"
+                f"<|im_start|>system\n{'、'.join(terms)}<|im_end|>\n"
                 f"<|im_start|>user\n{media_marker}<|im_end|>\n"
                 "<|im_start|>assistant\nlanguage"
             ),
@@ -82,6 +87,9 @@ def parse_response(body: dict[str, Any], allowed_langs: list[str]) -> STTResult:
 
     probs = {item["token"]: math.exp(item["logprob"]) for item in first_token}
     if probs.get(" None", 0.0) > NO_SPEECH_THRESHOLD:
+        return STTResult(text="", lang=lang, lang_confidence=0.0)
+    if body.get("stop_type") == "limit":
+        # 雑音が強いと、同じ言葉を上限まで繰り返すことがある。そのまま質問として送らないよう、本文を捨てる
         return STTResult(text="", lang=lang, lang_confidence=0.0)
 
     candidates = {key: probs.get(f" {LANGUAGE_NAMES[key]}", 0.0) for key in allowed_langs}

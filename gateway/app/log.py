@@ -1,4 +1,4 @@
-"""構造化ログ(1行1件の JSON)。本文と音声は渡さないこと(来場者のプライバシー配慮)。"""
+"""構造化ログ(1行1件の JSON)。本文と音声は渡さないこと(話した人のプライバシー配慮)。"""
 
 import json
 from datetime import UTC, datetime

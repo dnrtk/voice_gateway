@@ -1,0 +1,41 @@
+# 画面の配信と、2つの中継。${LXR_URL} と ${LXR_KEY} は、起動時に .env の値に置き換わる。
+server {
+    listen 80;
+    access_log off;
+
+    # 音声と本文を、一時ファイルとしてもディスクに書かない
+    proxy_request_buffering off;
+    proxy_buffering off;
+    proxy_http_version 1.1;
+    client_max_body_size 11m;
+
+    root /srv/web;
+    add_header Cache-Control no-cache;  # config.js などの書き換えを、再読み込みですぐ反映する
+
+    location /vendor/ {
+        root /srv;
+        location ~ \.mjs$ { root /srv; types {} default_type text/javascript; }
+    }
+
+    # 音声は voice-gateway へ。ブラウザから見て画面と同じ URL になるので、CORS の設定がいらない
+    resolver 127.0.0.11 valid=10s;  # voice-gateway を作り直して IP アドレスが変わっても追従する
+    set $voice_gateway http://gateway:8000;
+    location /v1/ {
+        proxy_pass $voice_gateway;
+        proxy_read_timeout 60s;
+    }
+
+    # 回答の生成は LXR へ。API キーをブラウザに出さないよう、ここで付ける。
+    # web/lxr.js が使う2つの呼び出しだけを通す(会話履歴の取得などは通さない)
+    location /lxr/ {
+        if ($request_method != POST) { return 405; }
+        if ($request_uri !~ "^/lxr/chat-messages(/[0-9A-Za-z-]+/stop)?$") { return 404; }
+        proxy_pass ${LXR_URL}/;
+        proxy_pass_request_headers off;
+        proxy_set_header Content-Type application/json;
+        proxy_set_header Authorization "Bearer ${LXR_KEY}";
+        proxy_ssl_server_name on;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 120s;
+    }
+}

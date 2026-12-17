@@ -1,5 +1,5 @@
 'use strict';
-// LXR (Dify互換) の chat-messages API をブラウザから直接ストリーミングで呼ぶ。
+// LXR (Dify互換) の chat-messages API をストリーミングで呼ぶ(API キーは nginx.conf.template の中継で付ける)。
 // SSEイベントを次の単純なイベントにそろえて返す。
 //   delta    : 回答テキストの追加分
 //   replace  : 回答全体の差し替え(モデレーション等)

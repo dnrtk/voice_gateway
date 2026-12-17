@@ -1,7 +1,7 @@
-// 実行: node --test "frontend/tests/*.mjs"
+// 実行: node --test "examples/concierge/tests/*.mjs"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import '../text.js';
+import '../web/voice/text.js';
 
 const { SentenceSplitter, stripThinking } = globalThis.CX;
 

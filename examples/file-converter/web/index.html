@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>音声ファイルの変換</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: light dark; --line: light-dark(#cfd8dd, #3a4750); --accent: light-dark(#0b6670, #6cc7d1); --error: light-dark(#a3262a, #ff9a9a); }
+    body { margin: 0 auto; max-width: 70rem; padding: 2rem 1.25rem; line-height: 1.7; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif; }
+    h1 { font-size: 1.5rem; } h2 { font-size: 1.125rem; margin-top: 0; }
+    main { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+    form { border: 1px solid var(--line); border-radius: .5rem; padding: 1.25rem; display: grid; gap: .875rem; align-content: start; }
+    label { display: grid; gap: .25rem; font-size: .9375rem; }
+    input, select, textarea, button { font: inherit; padding: .5rem; border: 1px solid var(--line); border-radius: .375rem; min-width: 0; }
+    textarea { min-height: 14rem; resize: vertical; }
+    .buttons { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+    button { cursor: pointer; } button[type=submit] { border-color: var(--accent); color: var(--accent); font-weight: 600; } button:disabled { opacity: .5; cursor: default; }
+    a[download] { color: var(--accent); font-weight: 600; }
+    [role=status] { margin: 0; min-height: 1.7em; } [role=status].error { color: var(--error); }
+    audio { width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>音声ファイルの変換</h1>
+  <main>
+    <form id="stt">
+      <h2>音声 → 文字</h2>
+      <label>録音・動画ファイル<input type="file" name="audio" accept="audio/*,video/*" required></label>
+      <label>形式
+        <select name="format">
+          <option value="txt">テキスト(txt)</option>
+          <option value="srt">字幕(srt)</option>
+          <option value="vtt">字幕(vtt)</option>
+          <option value="jsonl">データ(jsonl。時刻と言語つき)</option>
+        </select>
+      </label>
+      <label>聞き取りやすくしたい用語(「、」区切り・省略可)<input name="terms" placeholder="SharePoint、社内データ"></label>
+      <div class="buttons"><button type="submit">文字に起こす</button><button type="button" class="cancel" disabled>中止</button><a hidden></a></div>
+      <p role="status"></p>
+      <textarea class="result" readonly aria-label="文字起こしの結果"></textarea>
+    </form>
+
+    <form id="tts">
+      <h2>文字 → 音声</h2>
+      <label>テキストファイルから読み込む(省略可)<input type="file" class="source" accept=".txt,text/plain"></label>
+      <label>読み上げる文章<textarea name="text" maxlength="50000" required></textarea></label>
+      <label>言語
+        <select name="lang"><option value="">自動</option><option value="ja">日本語</option><option value="en">英語</option></select>
+      </label>
+      <label>形式
+        <select name="format"><option value="mp3">mp3</option><option value="wav">wav</option></select>
+      </label>
+      <div class="buttons"><button type="submit">音声にする</button><button type="button" class="cancel" disabled>中止</button><a hidden></a></div>
+      <p role="status"></p>
+      <audio controls hidden></audio>
+    </form>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

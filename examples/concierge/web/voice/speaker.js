@@ -47,15 +47,24 @@
       this.onChange();
     }
 
-    async _synthesize(text, lang, signal) {
-      signal.throwIfAborted();
-      const started = performance.now();
-      const response = await fetch('/v1/tts', {
+    // よく使う文を先に合成させ、サーバに保存させておく。失敗しても、読み上げるときに合成されるだけなので無視する
+    async prepare(texts, lang) {
+      for (const text of texts) await this._request(text, lang, AbortSignal.timeout(60000)).catch(() => {});
+    }
+
+    _request(text, lang, signal) {
+      return fetch('/v1/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, lang, persona: this.persona }),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(60000)])
+        signal
       });
+    }
+
+    async _synthesize(text, lang, signal) {
+      signal.throwIfAborted();
+      const started = performance.now();
+      const response = await this._request(text, lang, AbortSignal.any([signal, AbortSignal.timeout(60000)]));
       if (!response.ok) throw new Error(`TTS HTTP ${response.status}`);
       const buffer = await this.context.decodeAudioData(await response.arrayBuffer());
       const h = response.headers;

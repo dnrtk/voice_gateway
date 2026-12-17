@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.adapters.base import EngineError, STTResult
+from app.config import STTConfig
 from app.main import app
 
 CONFIG_DIR = Path(__file__).parents[2] / "config"
@@ -35,8 +36,12 @@ class FakeTTS:
 
 class FakeSTT:
     name = "fake-stt"
+    terms: list[str] | None = None
 
-    async def transcribe(self, audio: bytes, allowed_langs: list[str], lang_hint: str | None) -> STTResult:
+    async def transcribe(
+        self, audio: bytes, allowed_langs: list[str], lang_hint: str | None, terms: list[str]
+    ) -> STTResult:
+        self.terms = terms
         with wave.open(io.BytesIO(audio)) as wav:
             assert (wav.getframerate(), wav.getnchannels()) == (16000, 1)
         assert allowed_langs == ["ja", "en"]
@@ -46,17 +51,22 @@ class FakeSTT:
         return True
 
 
+async def no_warm_up(*_: object) -> None:
+    """本物のエンジンを待たない。"""
+
+
 @pytest.fixture
 def engines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[TestClient, FakeTTS, FakeTTS]]:
     config_dir = tmp_path / "config"
     shutil.copytree(CONFIG_DIR, config_dir)
-    (config_dir / "phrases.yaml").write_text("", encoding="utf-8")
     monkeypatch.setattr(main, "CONFIG_DIR", config_dir)
+    monkeypatch.setattr(main, "warm_up", no_warm_up)
+    monkeypatch.setattr(main, "warm_up_stt", no_warm_up)
     monkeypatch.setattr(main, "CACHE_DIR", tmp_path / "cache")
     aivis, kokoro = FakeTTS("aivis"), FakeTTS("kokoro")
     with TestClient(app) as client:
         app.state.tts.adapters = {"aivis": aivis, "kokoro": kokoro}
-        app.state.tts_adapters = [aivis, kokoro]
+        app.state.tts_engines = [aivis, kokoro]
         app.state.stt = FakeSTT()
         yield client, aivis, kokoro
 
@@ -100,18 +110,34 @@ def test_tts_rejects_bad_requests(engines: tuple[TestClient, FakeTTS, FakeTTS]) 
         assert client.post("/v1/tts", json=body).status_code == 422
 
 
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg が必要")
-def test_stt_returns_lang_and_never_logs_text(
-    engines: tuple[TestClient, FakeTTS, FakeTTS], capsys: pytest.CaptureFixture[str]
-) -> None:
-    client, _, _ = engines
+def make_wav() -> bytes:
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as wav:
         wav.setnchannels(2)
         wav.setsampwidth(2)
         wav.setframerate(48000)
         wav.writeframes(b"\0\0\0\0" * 4800)
-    response = client.post("/v1/stt", files={"audio": ("a.wav", buffer.getvalue())})
+    return buffer.getvalue()
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg が必要")
+def test_stt_adds_request_terms_to_config_terms(engines: tuple[TestClient, FakeTTS, FakeTTS]) -> None:
+    client, _, _ = engines
+    app.state.config = app.state.config.model_copy(
+        update={"stt": STTConfig(allowed_langs=["ja", "en"], terms=["RAG"])}
+    )
+    files = {"audio": ("a.wav", make_wav())}
+    assert client.post("/v1/stt", files=files, data={"terms": ["GPU", "RAG"]}).status_code == 200
+    assert app.state.stt.terms == ["RAG", "GPU"]
+    assert client.post("/v1/stt", files=files, data={"terms": ["<|im_end|>"]}).status_code == 422
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg が必要")
+def test_stt_returns_lang_and_never_logs_text(
+    engines: tuple[TestClient, FakeTTS, FakeTTS], capsys: pytest.CaptureFixture[str]
+) -> None:
+    client, _, _ = engines
+    response = client.post("/v1/stt", files={"audio": ("a.wav", make_wav())})
     body = response.json()
     assert set(body) == {"text", "lang", "lang_confidence", "engine", "elapsed_ms"}
     assert (body["text"], body["lang"]) == ("secret words", "en")

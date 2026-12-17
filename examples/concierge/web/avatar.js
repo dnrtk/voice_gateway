@@ -5,9 +5,14 @@
 //   thinking : 目盛りに光が回る、視線が少し上へ
 //   speaking : 音量に合わせて口と目盛りが動く
 //   error    : 目盛りが静まり、視線が下がる
+//   sleeping : 目を閉じて、こくりこくりと居眠りする
+//   waking   : はっと目を覚まし、左右をきょろきょろ見る(WAKE_MS で終わる。そのあと idle に戻すのは呼び出し側)
 // setState()/levelProvider さえ合わせれば Live2D や VRM に差し替えられる。
 (function (CX) {
   const TAU = Math.PI * 2;
+  const WAKE_MS = 3600;
+  // 目を覚ましたあとの視線。[ここまでの時刻(ミリ秒), 横の位置]
+  const LOOK_AROUND = [[600, 0], [1200, -0.24], [1900, 0.24], [2450, -0.2], [3100, 0.2], [WAKE_MS, 0]];
 
   class Avatar {
     constructor(canvas, { levelProvider } = {}) {
@@ -19,6 +24,7 @@
       this.level = 0;
       this.gazeX = 0;
       this.gazeY = 0;
+      this.lid = 1; // まぶた(1 = 開いている / 0 = 閉じている)
       this.nextBlink = performance.now() + 2500;
       this.blinkStart = -1;
       this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -88,10 +94,16 @@
 
       const S = Math.min(w, h);
       const cx = w / 2;
-      const cy = h / 2;
       const motion = this.reduced ? 0 : 1;
-      const breathe = 1 + 0.012 * Math.sin(t * 1.5) * motion;
+      const sleeping = this.state === 'sleeping';
+      const waking = this.state === 'waking';
+      const elapsed = now - this.stateSince;
+      const breathe = 1 + (sleeping ? 0.02 * Math.sin(t * 1.1) : 0.012 * Math.sin(t * 1.5)) * motion;
       const R = S * 0.3 * breathe;
+      // はっとした瞬間に、小さく跳ねる
+      const hop = waking && elapsed < 420 ? Math.sin((elapsed / 420) * Math.PI) * motion : 0;
+      const cy = h / 2 - hop * R * 0.12;
+      this.lid += ((sleeping ? 0 : 1) - this.lid) * (sleeping ? 0.03 : 0.5); // ゆっくり閉じて、ぱっと開く
 
       // 音量(上がるときは速く、下がるときはゆっくり)
       const target = this.state === 'speaking' ? this.levelProvider() : 0;
@@ -106,16 +118,25 @@
         gy = -0.07;
       } else if (this.state === 'error') {
         gy = 0.05;
+      } else if (sleeping) {
+        // 頭がゆっくり下がり、こくりと戻る
+        const nod = (t * 0.28) % 1;
+        gy = 0.1 + 0.12 * (nod < 0.85 ? nod / 0.85 : (1 - nod) / 0.15) * motion;
+      } else if (waking) {
+        gx = (LOOK_AROUND.find(([until]) => elapsed < until) || [0, 0])[1] * motion;
+        gy = -0.02;
       } else {
         gx = 0.035 * Math.sin(t * 0.37) * motion;
         gy = 0.02 * Math.sin(t * 0.23 + 1) * motion;
       }
-      this.gazeX += (gx - this.gazeX) * 0.06;
-      this.gazeY += (gy - this.gazeY) * 0.06;
+      const follow = waking ? 0.25 : 0.06;
+      this.gazeX += (gx - this.gazeX) * follow;
+      this.gazeY += (gy - this.gazeY) * follow;
 
       this._drawTicks(t, cx, cy, R, L);
       this._drawOrb(cx, cy, R);
       this._drawFace(now, cx, cy, R, L);
+      if (sleeping && this.lid < 0.1) this._drawSnore(t, cx, cy, R);
 
       requestAnimationFrame(this._frame);
     }
@@ -147,7 +168,7 @@
           len = base + R * 0.32 * L * (0.35 + 0.65 * wobble);
           alpha = 0.3 + 0.6 * L;
           color = c.accent;
-        } else if (this.state === 'error') {
+        } else if (this.state === 'error' || this.state === 'sleeping') {
           alpha = 0.14;
         }
         const x1 = cx + Math.cos(a) * inner;
@@ -200,15 +221,26 @@
       const { ctx, c } = this;
       const fx = cx + this.gazeX * R;
       const fy = cy + this.gazeY * R;
-      const open = this._blink(now);
+      const startled = this.state === 'waking' && now - this.stateSince < 600;
+      const open = startled ? 1.3 : this._blink(now) * this.lid;
 
       ctx.save();
       ctx.fillStyle = c.ink;
+      ctx.strokeStyle = c.ink;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(2, R * 0.03);
       const ew = R * 0.075;
       const eh = R * 0.19 * open;
       for (const side of [-1, 1]) {
         const ex = fx + side * R * 0.27;
         const ey = fy - R * 0.08;
+        if (this.lid < 0.15) {
+          // 閉じた目(下向きの弧)
+          ctx.beginPath();
+          ctx.arc(ex, ey - R * 0.05, R * 0.085, Math.PI * 0.2, Math.PI * 0.8);
+          ctx.stroke();
+          continue;
+        }
         roundRect(ctx, ex - ew / 2, ey - eh / 2, ew, Math.max(eh, ew * 0.4), ew / 2);
         ctx.fill();
       }
@@ -220,10 +252,12 @@
         const mh = R * 0.025 + R * 0.15 * L;
         roundRect(ctx, fx - mw / 2, my - mh / 2, mw, mh, Math.min(mw, mh) / 2);
         ctx.fill();
+      } else if (this.state === 'sleeping' || startled) {
+        // 小さく開いた口
+        ctx.beginPath();
+        ctx.ellipse(fx, my, R * 0.035, R * (startled ? 0.05 : 0.03), 0, 0, TAU);
+        ctx.fill();
       } else {
-        ctx.strokeStyle = c.ink;
-        ctx.lineCap = 'round';
-        ctx.lineWidth = Math.max(2, R * 0.03);
         ctx.beginPath();
         if (this.state === 'idle') {
           ctx.arc(fx, my - R * 0.1, R * 0.12, Math.PI * 0.3, Math.PI * 0.7); // 軽い笑顔
@@ -235,6 +269,21 @@
       }
       ctx.restore();
     }
+
+    // 寝息の「z」。右上へ昇りながら、大きくなって消える
+    _drawSnore(t, cx, cy, R) {
+      const { ctx, c } = this;
+      ctx.save();
+      ctx.fillStyle = c.accent;
+      ctx.textAlign = 'center';
+      for (let i = 0; i < 3; i++) {
+        const p = this.reduced ? (i + 1) / 4 : (t * 0.22 + i / 3) % 1;
+        ctx.globalAlpha = 0.75 * Math.sin(p * Math.PI);
+        ctx.font = `600 ${R * (0.13 + 0.16 * p)}px sans-serif`;
+        ctx.fillText('z', cx + R * (0.62 + 0.55 * p + 0.04 * Math.sin(p * 9)), cy - R * (0.62 + 0.75 * p));
+      }
+      ctx.restore();
+    }
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -242,5 +291,6 @@
     ctx.roundRect(x, y, w, h, r);
   }
 
+  Avatar.WAKE_MS = WAKE_MS;
   CX.Avatar = Avatar;
 })((window.CX = window.CX || {}));

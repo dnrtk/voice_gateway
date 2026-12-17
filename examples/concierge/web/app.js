@@ -1,6 +1,7 @@
 'use strict';
 // 画面の流れ:
 //   マイク → VAD で発話区間を切り出す → /v1/stt → LXR → 1文ずつ /v1/tts → 再生とアバター
+// voice-gateway を使う部分は voice/ にまとめてあり、ほかの画面にも流用できる。
 //
 // 会話の言語(session.lang)は STT の判定で決め、LXR への指示と TTS の両方に同じ値を渡す。
 // 回答の文章から言語を推測することはしない。
@@ -17,14 +18,16 @@
   let ignoreUtterance = false;
   let idleTimer = 0;
   let ackTimer = 0;
+  let napTimer = 0;
 
   function newSession() {
-    return { lang: null, conversationId: '', user: `expo-booth-${Date.now().toString(36)}` };
+    return { lang: null, conversationId: '', user: `concierge-${Date.now().toString(36)}` };
   }
 
   const texts = () => config.texts[session.lang || 'ja'];
 
   function setState(next) {
+    const changed = next !== state;
     state = next;
     document.body.dataset.state = next;
     $('status').textContent = texts()[next] || '';
@@ -32,11 +35,16 @@
     $('reset').textContent = texts().reset;
     $('stop').hidden = next !== 'speaking' && next !== 'thinking';
     $('reset').hidden = next === 'start' || !session.lang;
+    if (!changed) return;
     clearTimeout(idleTimer);
-    if (next === 'listening' && session.lang) idleTimer = setTimeout(reset, config.idleResetMs);
+    clearTimeout(napTimer);
+    if (next === 'listening') {
+      if (session.lang) idleTimer = setTimeout(reset, config.idleResetMs);
+      stayAwake();
+    }
   }
 
-  // ?debug を付けて開くと、画面の左下に動作ログを出す
+  // ?debug を付けて開くと、画面の右下に動作ログを出す
   const debug = new URLSearchParams(location.search).has('debug');
   $('debug').hidden = !debug;
   function log(message) {
@@ -53,32 +61,63 @@
 
   function updateSpeaking() {
     if (speaker.isPlaying()) avatar.setState('speaking');
-    else avatar.setState(turn || speaker.isBusy() ? 'thinking' : 'idle');
+    else if (turn || speaker.isBusy()) avatar.setState('thinking');
+    else if (state !== 'listening') avatar.setState('idle'); // 待ち受け中は、居眠りの途中かもしれないので触らない
 
     if (speaker.isPlaying() && state !== 'speaking') setState('speaking');
     if (!turn && !speaker.isBusy() && state !== 'start' && state !== 'hearing') setState('listening');
   }
 
+  // ---------- 居眠り ----------
+  // 待ち受けの間、普通の状態 → 居眠り → 目を覚ましてきょろきょろ → 普通の状態 … を繰り返す。
+  // 話しかけられるなどして待ち受けが終わると、setState がタイマーを止める
+  function stayAwake() {
+    clearTimeout(napTimer);
+    avatar.setState('idle');
+    napTimer = setTimeout(sleep, config.nap.afterMs);
+  }
+
+  function sleep() {
+    log('居眠りを始めました');
+    avatar.setState('sleeping');
+    napTimer = setTimeout(wake, config.nap.sleepMs);
+  }
+
+  function wake() {
+    log('目を覚ましました');
+    avatar.setState('waking');
+    napTimer = setTimeout(stayAwake, CX.Avatar.WAKE_MS);
+  }
+
   // ---------- マイク ----------
-  async function startMicrophone() {
-    await vad.MicVAD.new({
-      model: 'v5',
-      baseAssetPath: '/vendor/',
-      onnxWASMBasePath: '/vendor/',
-      ...config.vad,
+  const microphone = new CX.Microphone({
+    micName: config.micName,
+    vadOptions: config.vad,
+    log,
+    handlers: {
       onSpeechStart: () => {
         // 回答の準備中や読み上げ中の声は受け付けない(アバター自身の声を拾わないため)
         ignoreUtterance = state !== 'listening';
-        if (!ignoreUtterance) setState('hearing');
+        if (ignoreUtterance) log('読み上げ中・準備中の声なので無視しました');
+        else {
+          setState('hearing');
+          avatar.setState('idle'); // 居眠り中なら起こす
+        }
       },
-      onVADMisfire: () => {
+      onMisfire: () => {
         if (state === 'hearing') setState('listening');
       },
       onSpeechEnd: (samples) => {
         if (!ignoreUtterance && state === 'hearing') handleUtterance(samples);
+      },
+      onLevel: (level) => {
+        $('mic-level').value = level;
+      },
+      onSilent: (silent) => {
+        $('mic-warning').hidden = !silent;
       }
-    });
-  }
+    }
+  });
 
   // ---------- 1問1答 ----------
   async function handleUtterance(samples) {
@@ -87,7 +126,16 @@
     setState('thinking');
     avatar.setState('thinking');
     try {
-      const heard = await recognize(samples, current.controller.signal);
+      const started = performance.now();
+      const heard = await CX.recognize(samples, {
+        langHint: session.lang,
+        terms: config.terms,
+        signal: current.controller.signal
+      });
+      log(
+        `STT ${heard.lang} (${heard.lang_confidence}) ${Math.round(performance.now() - started)}ms` +
+          ` / 音声 ${(samples.length / 16000).toFixed(1)}s`
+      );
       if (turn !== current) return;
       if (heard.text) {
         if (!session.lang || heard.lang_confidence >= config.minLangConfidence) session.lang = heard.lang;
@@ -108,26 +156,6 @@
         updateSpeaking();
       }
     }
-  }
-
-  async function recognize(samples, signal) {
-    const started = performance.now();
-    const wav = vad.utils.encodeWAV(samples, 1, 16000, 1, 16);
-    const form = new FormData();
-    form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
-    if (session.lang) form.append('lang_hint', session.lang);
-    const response = await fetch('/v1/stt', {
-      method: 'POST',
-      body: form,
-      signal: AbortSignal.any([signal, AbortSignal.timeout(60000)])
-    });
-    if (!response.ok) throw new Error(`STT HTTP ${response.status}`);
-    const result = await response.json();
-    log(
-      `STT ${result.lang} (${result.lang_confidence}) ${Math.round(performance.now() - started)}ms` +
-        ` / 音声 ${(samples.length / 16000).toFixed(1)}s`
-    );
-    return result;
   }
 
   async function answer(question, current) {
@@ -196,15 +224,20 @@
 
   // ---------- 開始 ----------
   $('brand').textContent = config.brandName;
-  $('booth').textContent = config.boothTitle;
+  $('subtitle').textContent = config.subtitle;
   showGreeting();
   setState('start');
+  // 決まり文句は先に合成させておく。サーバが音声を保存するので、本番では待たずに読み上げられる
+  for (const lang of Object.keys(config.texts)) {
+    const { greeting, ack, sorry } = config.texts[lang];
+    speaker.prepare([greeting, ack, sorry], lang);
+  }
 
   $('start').addEventListener('click', async () => {
     $('start').disabled = true;
     try {
       await speaker.unlock();
-      await startMicrophone();
+      await microphone.start();
       setState('listening');
       speaker.say(config.texts.ja.greeting, 'ja');
       speaker.say(config.texts.en.greeting, 'en');
@@ -214,5 +247,8 @@
     }
   });
   $('stop').addEventListener('click', stop);
-  $('reset').addEventListener('click', reset);
+  $('reset').addEventListener('click', () => {
+    reset();
+    stayAwake();
+  });
 })();
